@@ -1,0 +1,104 @@
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext.jsx';
+import { usePeriod, MONTHS_RU } from '../context/PeriodContext.jsx';
+import { api } from '../api/index.js';
+
+export default function Layout() {
+  const { user, logout } = useAuth();
+  const { month, year, setMonth, setYear } = usePeriod();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [modules, setModules] = useState([]);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      api.modules.list().then(setModules).catch(() => {});
+    }
+  }, [user]);
+
+  const nav = (path) => { navigate(path); setSidebarOpen(false); };
+  const active = (path) => (path === '/' ? location.pathname === '/' : location.pathname.startsWith(path)) ? 'active' : '';
+  const years = [2023, 2024, 2025, 2026, 2027];
+
+  return (
+    <div className="app-shell">
+      {sidebarOpen && <div style={{position:'fixed',inset:0,zIndex:99,background:'rgba(0,0,0,0.5)'}} onClick={() => setSidebarOpen(false)} />}
+      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <div className="sidebar-logo">
+          <div className="logo-mark">P</div>
+          <div>
+            <div className="logo-text">Pokladna</div>
+            <div className="logo-sub">v1.0 · {user?.role}</div>
+          </div>
+        </div>
+        <div style={{flex:1, overflowY:'auto', padding:'8px 0'}}>
+          <button className={`nav-item ${active('/')}`} onClick={() => nav('/')}><span className="nav-icon">⬡</span> Дашборд</button>
+          <button className={`nav-item ${active('/profile')}`} onClick={() => nav('/profile')}><span className="nav-icon">◉</span> Личный кабинет</button>
+
+          {user?.role === 'admin' && <>
+            <div className="divider" style={{margin:'8px 12px'}} />
+            <div className="sidebar-section">Сотрудники</div>
+            <button className={`nav-item ${active('/employees')}`} onClick={() => nav('/employees')}><span className="nav-icon">◈</span> Сотрудники</button>
+            <button className={`nav-item ${active('/timesheets')}`} onClick={() => nav('/timesheets')}><span className="nav-icon">◫</span> Табель</button>
+            <button className={`nav-item ${active('/salary')}`} onClick={() => nav('/salary')}><span className="nav-icon">◎</span> Зарплата</button>
+            <button className={`nav-item ${active('/advances')}`} onClick={() => nav('/advances')}><span className="nav-icon">◐</span> Авансы</button>
+            <button className={`nav-item ${active('/housing')}`} onClick={() => nav('/housing')}><span className="nav-icon">⬚</span> Жильё</button>
+
+            <div className="divider" style={{margin:'8px 12px'}} />
+            <div className="sidebar-section">Финансы</div>
+            <button className={`nav-item ${active('/cash')}`} onClick={() => nav('/cash')}><span className="nav-icon">◆</span> Касса</button>
+            <button className={`nav-item ${active('/expenses')}`} onClick={() => nav('/expenses')}><span className="nav-icon">▽</span> Расходы</button>
+            <button className={`nav-item ${active('/income')}`} onClick={() => nav('/income')}><span className="nav-icon">△</span> Доходы</button>
+            <button className={`nav-item ${active('/objects')}`} onClick={() => nav('/objects')}><span className="nav-icon">⬟</span> Объекты</button>
+
+            <div className="divider" style={{margin:'8px 12px'}} />
+            <div className="sidebar-section">Управление</div>
+            <button className={`nav-item ${active('/month-close')}`} onClick={() => nav('/month-close')}><span className="nav-icon">◉</span> Закрытие месяца</button>
+            <button className={`nav-item ${active('/archive')}`} onClick={() => nav('/archive')}><span className="nav-icon">◫</span> Архив</button>
+            <button className={`nav-item ${active('/logs')}`} onClick={() => nav('/logs')}><span className="nav-icon">≡</span> Логи</button>
+            <button className={`nav-item ${active('/module-builder')}`} onClick={() => nav('/module-builder')}><span className="nav-icon">⊕</span> Конструктор</button>
+
+            {modules.length > 0 && <>
+              <div className="divider" style={{margin:'8px 12px'}} />
+              <div className="sidebar-section">Доп. модули</div>
+              {modules.map(m => (
+                <button key={m.id} className={`nav-item ${active('/modules/'+m.id)}`} onClick={() => nav(`/modules/${m.id}`)}>
+                  <span className="nav-icon">{m.icon}</span> {m.name}
+                </button>
+              ))}
+            </>}
+          </>}
+        </div>
+        <div className="sidebar-bottom">
+          <button className="nav-item" onClick={() => { logout(); navigate('/login'); }} style={{color:'var(--red)'}}>
+            <span className="nav-icon">⊗</span> Выйти
+          </button>
+        </div>
+      </aside>
+
+      <div className="main-content">
+        <header className="topbar">
+          <button className="btn btn-ghost btn-sm" style={{display:'flex'}} onClick={() => setSidebarOpen(s => !s)}>☰</button>
+          <span className="topbar-title">{user?.name || user?.email}</span>
+          <div className="topbar-sep" />
+          <div className="period-selector">
+            <select className="select" value={month} onChange={e => setMonth(+e.target.value)} style={{width:'auto'}}>
+              {MONTHS_RU.map((m, i) => <option key={i} value={i+1}>{m}</option>)}
+            </select>
+            <select className="select" value={year} onChange={e => setYear(+e.target.value)} style={{width:'auto'}}>
+              {years.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
+          <div className="topbar-right">
+            <span className="badge badge-purple">{user?.role === 'admin' ? 'Администратор' : 'Пользователь'}</span>
+          </div>
+        </header>
+        <main className="page-wrap fade-in">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}

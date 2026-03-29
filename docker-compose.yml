@@ -1,0 +1,71 @@
+import { Router } from 'express';
+import { query } from '../db/index.js';
+import { authenticate, requireAdmin, auditLog } from '../middleware/auth.js';
+
+const router = Router();
+router.use(authenticate);
+
+router.get('/', async (req, res) => {
+  const { status = 'active', object_id } = req.query;
+  let q = `SELECT e.*, o.name as object_name
+           FROM employees e LEFT JOIN objects o ON o.id = e.object_id
+           WHERE 1=1`;
+  const vals = [];
+  if (status !== 'all') { vals.push(status); q += ` AND e.status = $${vals.length}`; }
+  if (object_id) { vals.push(object_id); q += ` AND e.object_id = $${vals.length}`; }
+  q += ' ORDER BY e.name';
+  const result = await query(q, vals);
+  res.json(result.rows);
+});
+
+router.get('/:id', async (req, res) => {
+  const result = await query(
+    `SELECT e.*, o.name as object_name FROM employees e
+     LEFT JOIN objects o ON o.id = e.object_id WHERE e.id = $1`, [req.params.id]);
+  if (!result.rows[0]) return res.status(404).json({ error: 'Not found' });
+  res.json(result.rows[0]);
+});
+
+router.post('/', requireAdmin, auditLog('CREATE', 'employee'), async (req, res) => {
+  const { name, hourly_rate, housing_cost, object_id, phone, notes } = req.body;
+  const result = await query(
+    `INSERT INTO employees (name, hourly_rate, housing_cost, object_id, phone, notes)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [name, hourly_rate || 0, housing_cost || 0, object_id || null, phone, notes]
+  );
+  res.status(201).json(result.rows[0]);
+});
+
+router.put('/:id', requireAdmin, auditLog('UPDATE', 'employee'), async (req, res) => {
+  const { name, hourly_rate, housing_cost, object_id, phone, notes, status } = req.body;
+  const result = await query(
+    `UPDATE employees SET name=$1, hourly_rate=$2, housing_cost=$3, object_id=$4,
+     phone=$5, notes=$6, status=COALESCE($7::employee_status, status)
+     WHERE id=$8 RETURNING *`,
+    [name, hourly_rate, housing_cost, object_id || null, phone, notes, status || null, req.params.id]
+  );
+  res.json(result.rows[0]);
+});
+
+router.post('/:id/archive', requireAdmin, async (req, res) => {
+  await query(
+    `UPDATE employees SET status='archive', archived_at=NOW() WHERE id=$1`,
+    [req.params.id]
+  );
+  res.json({ success: true });
+});
+
+router.post('/:id/restore', requireAdmin, async (req, res) => {
+  await query(
+    `UPDATE employees SET status='active', archived_at=NULL WHERE id=$1`,
+    [req.params.id]
+  );
+  res.json({ success: true });
+});
+
+router.delete('/:id', requireAdmin, async (req, res) => {
+  await query('DELETE FROM employees WHERE id=$1', [req.params.id]);
+  res.json({ success: true });
+});
+
+export default router;

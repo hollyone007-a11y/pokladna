@@ -1,0 +1,90 @@
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useState, useEffect } from 'react';
+import { api } from '../api/client.js';
+
+const NAV_ADMIN = [
+  { section: 'Обзор', items: [
+    { to: '/dashboard', icon: '◈', label: 'Dashboard' },
+    { to: '/profile', icon: '◉', label: 'Мой кабинет' },
+  ]},
+  { section: 'Персонал', items: [
+    { to: '/employees', icon: '⬡', label: 'Сотрудники' },
+    { to: '/timesheets', icon: '◷', label: 'Табель' },
+    { to: '/salary', icon: '◈', label: 'Зарплаты' },
+    { to: '/advances', icon: '↑', label: 'Авансы' },
+    { to: '/housing', icon: '⌂', label: 'Жильё' },
+  ]},
+  { section: 'Финансы', items: [
+    { to: '/cash', icon: '⬡', label: 'Касса' },
+    { to: '/expenses', icon: '↓', label: 'Расходы' },
+    { to: '/income', icon: '↑', label: 'Доходы' },
+  ]},
+  { section: 'Система', items: [
+    { to: '/months', icon: '◫', label: 'Месяцы' },
+    { to: '/archive', icon: '⊞', label: 'Архив' },
+    { to: '/custom-modules', icon: '⊕', label: 'Конструктор' },
+    { to: '/users', icon: '⬡', label: 'Пользователи' },
+    { to: '/logs', icon: '≡', label: 'Логи' },
+  ]},
+];
+
+const NAV_USER = [
+  { section: 'Личное', items: [
+    { to: '/profile', icon: '◉', label: 'Мой кабинет' },
+  ]},
+];
+
+export default function Sidebar({ customModules = [] }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const isAdmin = user?.role === 'admin';
+  const nav = isAdmin ? NAV_ADMIN : NAV_USER;
+
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-logo">
+        <h1>pokl<span>adna</span></h1>
+        <p>управление объектами</p>
+      </div>
+
+      {nav.map(section => (
+        <div className="sidebar-section" key={section.section}>
+          <div className="sidebar-section-label">{section.section}</div>
+          {section.items.map(item => (
+            <NavLink key={item.to} to={item.to}
+              className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+              <span className="icon">{item.icon}</span>
+              {item.label}
+            </NavLink>
+          ))}
+        </div>
+      ))}
+
+      {isAdmin && customModules.length > 0 && (
+        <div className="sidebar-section">
+          <div className="sidebar-section-label">Модули</div>
+          {customModules.map(m => (
+            <NavLink key={m.id} to={`/module/${m.id}`}
+              className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+              <span className="icon">{m.icon || '📦'}</span>
+              {m.name}
+            </NavLink>
+          ))}
+        </div>
+      )}
+
+      <div className="sidebar-footer">
+        <div className="user-card">
+          <div className="user-avatar">{(user?.name || user?.email || '?')[0].toUpperCase()}</div>
+          <div className="user-info" style={{ flex: 1, overflow: 'hidden' }}>
+            <div className="name">{user?.name || user?.email}</div>
+            <div className="role">{user?.role}</div>
+          </div>
+          <button className="btn-icon" title="Выйти" onClick={() => { logout(); navigate('/login'); }}
+            style={{ fontSize: 13 }}>⎋</button>
+        </div>
+      </div>
+    </aside>
+  );
+}

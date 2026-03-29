@@ -1,0 +1,78 @@
+import { Router } from 'express';
+import { query } from '../db/index.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
+
+const router = Router();
+router.use(authenticate);
+
+router.get('/status', async (req, res) => {
+  const result = await query('SELECT month, year, closed_at FROM month_closings ORDER BY year DESC, month DESC');
+  res.json(result.rows);
+});
+
+router.post('/close', requireAdmin, async (req, res) => {
+  const { month, year, notes } = req.body;
+  const exists = await query('SELECT id FROM month_closings WHERE month=$1 AND year=$2', [month, year]);
+  if (exists.rows[0]) return res.status(409).json({ error: 'Month already closed' });
+
+  const [employees, timesheets, advances, housing, salary, cash, expenses, income, customRecords] =
+    await Promise.all([
+      query('SELECT * FROM employees'),
+      query('SELECT * FROM timesheets WHERE month=$1 AND year=$2', [month, year]),
+      query('SELECT * FROM advances WHERE month=$1 AND year=$2', [month, year]),
+      query('SELECT * FROM housing WHERE month=$1 AND year=$2', [month, year]),
+      query('SELECT * FROM salary_calculations WHERE month=$1 AND year=$2', [month, year]),
+      query(`SELECT * FROM cash_register WHERE EXTRACT(MONTH FROM date)=$1 AND EXTRACT(YEAR FROM date)=$2`, [month, year]),
+      query(`SELECT * FROM expenses WHERE EXTRACT(MONTH FROM date)=$1 AND EXTRACT(YEAR FROM date)=$2`, [month, year]),
+      query(`SELECT * FROM income WHERE EXTRACT(MONTH FROM date)=$1 AND EXTRACT(YEAR FROM date)=$2`, [month, year]),
+      query('SELECT * FROM custom_records WHERE month=$1 AND year=$2', [month, year]),
+    ]);
+
+  const snapshot = {
+    month, year,
+    employees: employees.rows,
+    timesheets: timesheets.rows,
+    advances: advances.rows,
+    housing: housing.rows,
+    salary: salary.rows,
+    cash: cash.rows,
+    expenses: expenses.rows,
+    income: income.rows,
+    customRecords: customRecords.rows,
+  };
+
+  const result = await query(
+    `INSERT INTO month_closings (month, year, closed_by, snapshot, notes)
+     VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+    [month, year, req.user.id, JSON.stringify(snapshot), notes]
+  );
+
+  await query(
+    `INSERT INTO audit_logs (user_id, user_name, action, entity, new_data, ip_address)
+     VALUES ($1,$2,'CLOSE_MONTH','month',$3,$4)`,
+    [req.user.id, req.user.name || req.user.email,
+     JSON.stringify({ month, year }), req.ip]
+  );
+
+  res.json(result.rows[0]);
+});
+
+router.get('/archive', async (req, res) => {
+  const result = await query(
+    `SELECT mc.*, u.name as closed_by_name FROM month_closings mc
+     LEFT JOIN users u ON u.id = mc.closed_by
+     ORDER BY mc.year DESC, mc.month DESC`
+  );
+  res.json(result.rows);
+});
+
+router.get('/archive/:month/:year', async (req, res) => {
+  const { month, year } = req.params;
+  const result = await query(
+    'SELECT * FROM month_closings WHERE month=$1 AND year=$2', [month, year]
+  );
+  if (!result.rows[0]) return res.status(404).json({ error: 'Not found' });
+  res.json(result.rows[0]);
+});
+
+export default router;

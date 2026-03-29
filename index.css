@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { MONTHS } from '../context/PeriodContext.jsx';
+
+export const Modal = ({ title, onClose, children, footer, size = '' }) => (
+  <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className={`modal ${size}`}>
+      <div className="modal-header">
+        <span className="modal-title">{title}</span>
+        <button className="btn-icon" onClick={onClose}>✕</button>
+      </div>
+      <div className="modal-body">{children}</div>
+      {footer && <div className="modal-footer">{footer}</div>}
+    </div>
+  </div>
+);
+
+export const Spinner = () => <span className="spinner" />;
+
+export const Badge = ({ type = 'gray', children }) => (
+  <span className={`badge badge-${type}`}>{children}</span>
+);
+
+export const Empty = ({ icon = '📭', title = 'Нет данных', text = '' }) => (
+  <div className="empty-state">
+    <div className="icon">{icon}</div>
+    <h3>{title}</h3>
+    {text && <p>{text}</p>}
+  </div>
+);
+
+export const Alert = ({ type = 'error', children }) => (
+  <div className={`alert alert-${type}`}>{children}</div>
+);
+
+export const PeriodSelector = ({ month, year, onChange }) => {
+  const years = [];
+  for (let y = new Date().getFullYear() + 1; y >= 2023; y--) years.push(y);
+  return (
+    <div className="period-select">
+      <span style={{ fontSize: 13, color: 'var(--text3)' }}>📅</span>
+      <select value={month} onChange={e => onChange(parseInt(e.target.value), year)}>
+        {MONTHS.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
+      </select>
+      <select value={year} onChange={e => onChange(month, parseInt(e.target.value))}>
+        {years.map(y => <option key={y} value={y}>{y}</option>)}
+      </select>
+    </div>
+  );
+};
+
+export const ConfirmModal = ({ title, text, onConfirm, onClose, danger = true }) => (
+  <Modal title={title} onClose={onClose}
+    footer={<>
+      <button className="btn btn-secondary" onClick={onClose}>Отмена</button>
+      <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={onConfirm}>{danger ? 'Удалить' : 'Подтвердить'}</button>
+    </>}>
+    <p style={{ color: 'var(--text2)' }}>{text}</p>
+  </Modal>
+);
+
+export const fmt = (n) => {
+  const num = parseFloat(n || 0);
+  return num.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+};
+
+export const fmtDate = (d) => d ? new Date(d).toLocaleDateString('ru-RU') : '—';
+
+export const StatusBadge = ({ status }) =>
+  <Badge type={status === 'active' ? 'green' : 'gray'}>{status === 'active' ? 'Активен' : 'Архив'}</Badge>;
